@@ -21,6 +21,7 @@
 
 #define APP_DISPLAY_QUEUE_LENGTH             1U
 #define APP_UART_POLL_PERIOD_MS               10U
+#define APP_ALARM_HISTORY_CAPACITY            32U
 
 #define APP_DISPLAY_PAGE_COUNT               3U
 #define APP_DISPLAY_PAGE_CONFIG              2U

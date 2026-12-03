@@ -12,6 +12,7 @@
 #define APP_ALARM_REASON_MANUAL             0x01U
 #define APP_ALARM_REASON_TEMP_HIGH          0x02U
 #define APP_ALARM_REASON_LIGHT_LOW          0x04U
+#define APP_ALARM_HISTORY_PAGE_SIZE         4U
 
 typedef enum
 {
@@ -40,6 +41,23 @@ typedef struct
     uint32_t tick;
 } EnvData_t;
 
+typedef struct
+{
+    uint32_t sequence;
+    TickType_t tick;
+    float light;
+    uint8_t active;
+    uint8_t light_valid;
+} AppAlarmRecord_t;
+
+typedef struct
+{
+    AppAlarmRecord_t records[APP_ALARM_HISTORY_PAGE_SIZE];
+    uint32_t oldest_sequence;
+    uint32_t next_sequence;
+    uint8_t count;
+} AppAlarmHistoryPage_t;
+
 extern QueueHandle_t g_xQueueSensorToDisplay;
 extern SemaphoreHandle_t g_xKeySem;
 extern SemaphoreHandle_t g_xEnvDataMutex;
@@ -51,5 +69,6 @@ BaseType_t App_ApplyKeyEvent(KeyEvent_t key_event);
 BaseType_t App_GetEnvData(EnvData_t *out_data, TickType_t x_ticks_to_wait);
 BaseType_t App_PublishLatestEnvData(void);
 BaseType_t App_SetLightThreshold(uint32_t percent);
+BaseType_t App_GetAlarmHistory(uint32_t from_sequence, AppAlarmHistoryPage_t *page);
 
 #endif

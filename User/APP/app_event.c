@@ -25,6 +25,10 @@ SemaphoreHandle_t g_xKeySem = NULL;
 SemaphoreHandle_t g_xEnvDataMutex = NULL;
 EnvData_t g_envData = {0};
 
+static AppAlarmRecord_t g_alarmHistory[APP_ALARM_HISTORY_CAPACITY];
+static uint32_t g_alarmNextSequence = 1U;
+static uint32_t g_alarmHistoryCount = 0U;
+
 static uint32_t App_FloatToBits(float value)
 {
     union
@@ -321,6 +325,30 @@ static void App_RefreshAlarmStateLocked(void)
         reason |= APP_ALARM_REASON_MANUAL;
     }
 
+    if ((reason & APP_ALARM_REASON_LIGHT_LOW) != (g_envData.alarm_reason & APP_ALARM_REASON_LIGHT_LOW))
+    {
+        AppAlarmRecord_t *record;
+
+        /* Reserve sequence zero for requests starting at the oldest record. */
+        if (g_alarmNextSequence == UINT32_MAX)
+        {
+            g_alarmNextSequence = 1U;
+            g_alarmHistoryCount = 0U;
+        }
+
+        record = &g_alarmHistory[(g_alarmNextSequence - 1U) % APP_ALARM_HISTORY_CAPACITY];
+        record->sequence = g_alarmNextSequence++;
+        record->tick = xTaskGetTickCount();
+        record->light = g_envData.light;
+        record->active = ((reason & APP_ALARM_REASON_LIGHT_LOW) != 0U) ? 1U : 0U;
+        record->light_valid = g_envData.light_valid;
+
+        if (g_alarmHistoryCount < APP_ALARM_HISTORY_CAPACITY)
+        {
+            g_alarmHistoryCount++;
+        }
+    }
+
     g_envData.alarm_reason = reason;
     g_envData.alarm_flag = (uint8_t)((reason != APP_ALARM_REASON_NONE) ? 1U : 0U);
 }
@@ -507,5 +535,38 @@ BaseType_t App_SetLightThreshold(uint32_t percent)
     App_RefreshAlarmStateLocked();
     App_UnlockEnvData();
     (void)App_PublishLatestEnvData();
+    return pdPASS;
+}
+
+BaseType_t App_GetAlarmHistory(uint32_t from_sequence, AppAlarmHistoryPage_t *page)
+{
+    if ((page == NULL) || (App_LockEnvData(pdMS_TO_TICKS(20)) != pdTRUE))
+    {
+        return pdFAIL;
+    }
+
+    page->count = 0U;
+    page->oldest_sequence = g_alarmNextSequence - g_alarmHistoryCount;
+    page->next_sequence = g_alarmNextSequence;
+    if (from_sequence == 0U)
+    {
+        from_sequence = page->oldest_sequence;
+    }
+
+    if (from_sequence >= page->oldest_sequence)
+    {
+        while ((from_sequence < g_alarmNextSequence) && (page->count < APP_ALARM_HISTORY_PAGE_SIZE))
+        {
+            page->records[page->count++] = g_alarmHistory[(from_sequence - 1U) % APP_ALARM_HISTORY_CAPACITY];
+            from_sequence++;
+        }
+
+        if (page->count != 0U)
+        {
+            page->next_sequence = from_sequence;
+        }
+    }
+
+    App_UnlockEnvData();
     return pdPASS;
 }

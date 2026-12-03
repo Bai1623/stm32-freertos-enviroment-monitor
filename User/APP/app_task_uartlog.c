@@ -69,9 +69,47 @@ static void App_UartReplyStatus(void)
            data.alarm_light_low_percent);
 }
 
+static void App_UartReplyHistory(uint32_t from_sequence)
+{
+    AppAlarmHistoryPage_t page;
+    uint8_t index;
+
+    if (App_GetAlarmHistory(from_sequence, &page) != pdPASS)
+    {
+        printf("ERR BUSY\r\n");
+        return;
+    }
+
+    if ((from_sequence != 0U) && (from_sequence < page.oldest_sequence))
+    {
+        printf("ERR HISTORY_GAP OLDEST=%lu\r\n", (unsigned long)page.oldest_sequence);
+        return;
+    }
+
+    if ((page.count == 0U) && (from_sequence > page.next_sequence))
+    {
+        printf("ERR HISTORY_RANGE NEXT=%lu\r\n", (unsigned long)page.next_sequence);
+        return;
+    }
+
+    for (index = 0U; index < page.count; index++)
+    {
+        const AppAlarmRecord_t *record = &page.records[index];
+        char light[16];
+
+        App_UartFormatValue(light, sizeof(light), record->light, record->light_valid, "%");
+        printf("HIST SEQ=%lu TICK=%lu EVENT=%s LIGHT=%s\r\n",
+               (unsigned long)record->sequence, (unsigned long)record->tick,
+               (record->active != 0U) ? "LOW_ON" : "LOW_OFF", light);
+    }
+
+    printf("END NEXT=%lu\r\n", (unsigned long)page.next_sequence);
+}
+
 static void App_UartHandleLine(const char *line)
 {
     static const char set_light[] = "SET LIGHT ";
+    static const char get_history[] = "GET HIST ";
     uint32_t value;
 
     if (strcmp(line, "GET STATUS") == 0)
@@ -95,6 +133,17 @@ static void App_UartHandleLine(const char *line)
         else
         {
             printf("OK LIGHT=%lu\r\n", (unsigned long)value);
+        }
+    }
+    else if (strncmp(line, get_history, sizeof(get_history) - 1U) == 0)
+    {
+        if (App_UartParseUnsigned(line + sizeof(get_history) - 1U, &value) == 0U)
+        {
+            printf("ERR SEQUENCE\r\n");
+        }
+        else
+        {
+            App_UartReplyHistory(value);
         }
     }
     else
