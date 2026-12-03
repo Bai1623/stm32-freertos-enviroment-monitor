@@ -18,7 +18,7 @@ void App_TaskSensor(void *pv_parameters)
         {
             if (App_UpdateEnvSample(&sample) == pdPASS)
             {
-                (void)App_PublishLatestEnvData(0U);
+                (void)App_PublishLatestEnvData();
             }
         }
 

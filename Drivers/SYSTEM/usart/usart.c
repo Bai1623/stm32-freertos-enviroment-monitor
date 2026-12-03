@@ -88,19 +88,48 @@ int fputc(int ch, FILE *f)
     
 #if USART_EN_RX                                     /* 如果使能了接收 */
 
-/* 接收缓冲, 最大USART_REC_LEN个字节. */
-uint8_t g_usart_rx_buf[USART_REC_LEN];
-
-/*  接收状态
- *  bit15，      接收完成标志
- *  bit14，      接收到0x0d
- *  bit13~0，    接收到的有效字节数目
-*/
-uint16_t g_usart_rx_sta = 0;
-
-uint8_t g_rx_buffer[RXBUFFERSIZE];                  /* HAL库使用的串口接收缓冲 */
+static char g_usart_rx_line[USART_REC_LEN];
+static uint16_t g_usart_rx_length;
+static volatile UsartLineStatus_t g_usart_rx_status = USART_LINE_NONE;
+static uint8_t g_usart_rx_invalid;
+static uint8_t g_usart_rx_saw_cr;
+static uint8_t g_usart_rx_discard_busy_line;
+static uint8_t g_rx_buffer[RXBUFFERSIZE];
 
 UART_HandleTypeDef g_uart1_handle;                  /* UART句柄 */
+
+UsartLineStatus_t usart_try_read_line(char *out, uint16_t capacity)
+{
+    UsartLineStatus_t status = g_usart_rx_status;
+    uint16_t index;
+
+    if (status == USART_LINE_NONE)
+    {
+        return status;
+    }
+
+    /* A completed line is not modified by the ISR while this slot is occupied. */
+    __DMB();
+    if ((status == USART_LINE_READY) && (out != NULL) && (g_usart_rx_length < capacity))
+    {
+        for (index = 0U; index < g_usart_rx_length; index++)
+        {
+            out[index] = g_usart_rx_line[index];
+        }
+        out[index] = '\0';
+    }
+    else
+    {
+        status = USART_LINE_INVALID;
+    }
+
+    g_usart_rx_length = 0U;
+    g_usart_rx_invalid = 0U;
+    g_usart_rx_saw_cr = 0U;
+    __DMB();
+    g_usart_rx_status = USART_LINE_NONE;
+    return status;
+}
 
 
 /**
@@ -164,42 +193,60 @@ void HAL_UART_MspInit(UART_HandleTypeDef *huart)
  * @param       huart: UART句柄类型指针
  * @retval      无
  */
+static void usart_accept_byte(uint8_t byte)
+{
+    if ((g_usart_rx_status != USART_LINE_NONE) || (g_usart_rx_discard_busy_line != 0U))
+    {
+        /* Do not treat the suffix of an overlapping command as a new command. */
+        g_usart_rx_discard_busy_line = (byte != '\n') ? 1U : 0U;
+        return;
+    }
+
+    if (byte == '\n')
+    {
+        __DMB();
+        g_usart_rx_status = (g_usart_rx_invalid != 0U) ? USART_LINE_INVALID : USART_LINE_READY;
+    }
+    else if (g_usart_rx_saw_cr != 0U)
+    {
+        g_usart_rx_invalid = 1U;
+    }
+    else if (byte == '\r')
+    {
+        g_usart_rx_saw_cr = 1U;
+    }
+    else if ((byte < ' ') || (byte > '~') || (g_usart_rx_length >= USART_REC_LEN - 1U))
+    {
+        g_usart_rx_invalid = 1U;
+    }
+    else if (g_usart_rx_invalid == 0U)
+    {
+        g_usart_rx_line[g_usart_rx_length++] = (char)byte;
+    }
+}
+
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-    if(huart->Instance == USART_UX)             /* 如果是串口1 */
+    if (huart->Instance == USART_UX)
     {
-        if((g_usart_rx_sta & 0x8000) == 0)      /* 接收未完成 */
+        usart_accept_byte(g_rx_buffer[0]);
+        (void)HAL_UART_Receive_IT(huart, g_rx_buffer, RXBUFFERSIZE);
+    }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART_UX)
+    {
+        if (g_usart_rx_status == USART_LINE_NONE)
         {
-            if(g_usart_rx_sta & 0x4000)         /* 接收到了0x0d */
-            {
-                if(g_rx_buffer[0] != 0x0a) 
-                {
-                    g_usart_rx_sta = 0;         /* 接收错误,重新开始 */
-                }
-                else 
-                {
-                    g_usart_rx_sta |= 0x8000;   /* 接收完成了 */
-                }
-            }
-            else                                /* 还没收到0X0D */
-            {
-                if(g_rx_buffer[0] == 0x0d)
-                {
-                    g_usart_rx_sta |= 0x4000;
-                }
-                else
-                {
-                    g_usart_rx_buf[g_usart_rx_sta & 0X3FFF] = g_rx_buffer[0] ;
-                    g_usart_rx_sta++;
-                    if(g_usart_rx_sta > (USART_REC_LEN - 1))
-                    {
-                        g_usart_rx_sta = 0;     /* 接收数据错误,重新开始接收 */
-                    }
-                }
-            }
+            g_usart_rx_invalid = 1U;
         }
-        
-        HAL_UART_Receive_IT(&g_uart1_handle, (uint8_t *)g_rx_buffer, RXBUFFERSIZE);
+        else
+        {
+            g_usart_rx_discard_busy_line = 1U;
+        }
+        (void)HAL_UART_Receive_IT(huart, g_rx_buffer, RXBUFFERSIZE);
     }
 }
 

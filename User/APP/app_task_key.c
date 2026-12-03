@@ -44,7 +44,7 @@ void App_TaskKey(void *pv_parameters)
 
             if (App_ApplyKeyEvent(key_event) == pdPASS)
             {
-                (void)App_PublishLatestEnvData(0U);
+                (void)App_PublishLatestEnvData();
             }
         }
     }

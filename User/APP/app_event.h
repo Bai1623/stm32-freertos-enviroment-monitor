@@ -41,7 +41,6 @@ typedef struct
 } EnvData_t;
 
 extern QueueHandle_t g_xQueueSensorToDisplay;
-extern QueueHandle_t g_xQueueSensorToLog;
 extern SemaphoreHandle_t g_xKeySem;
 extern SemaphoreHandle_t g_xEnvDataMutex;
 extern EnvData_t g_envData;
@@ -50,7 +49,7 @@ BaseType_t App_EventInit(void);
 BaseType_t App_UpdateEnvSample(const EnvSensorSample_t *sample);
 BaseType_t App_ApplyKeyEvent(KeyEvent_t key_event);
 BaseType_t App_GetEnvData(EnvData_t *out_data, TickType_t x_ticks_to_wait);
-BaseType_t App_PublishEnvData(const EnvData_t *data, TickType_t x_ticks_to_wait);
-BaseType_t App_PublishLatestEnvData(TickType_t x_ticks_to_wait);
+BaseType_t App_PublishLatestEnvData(void);
+BaseType_t App_SetLightThreshold(uint32_t percent);
 
 #endif

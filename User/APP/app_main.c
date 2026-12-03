@@ -43,7 +43,7 @@ BaseType_t App_TaskCreate(void)
         return pdFAIL;
     }
 
-    if (App_CreateOneTask(App_TaskUartLog, "TaskUartLog", APP_TASK_STACK_UARTLOG, APP_TASK_PRIO_UARTLOG) != pdPASS)
+    if (App_CreateOneTask(App_TaskUartLog, "TaskUartService", APP_TASK_STACK_UARTLOG, APP_TASK_PRIO_UARTLOG) != pdPASS)
     {
         return pdFAIL;
     }

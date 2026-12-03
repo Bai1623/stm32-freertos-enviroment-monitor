@@ -21,7 +21,6 @@ typedef struct
 } AppPersistThresholds_t;
 
 QueueHandle_t g_xQueueSensorToDisplay = NULL;
-QueueHandle_t g_xQueueSensorToLog = NULL;
 SemaphoreHandle_t g_xKeySem = NULL;
 SemaphoreHandle_t g_xEnvDataMutex = NULL;
 EnvData_t g_envData = {0};
@@ -329,7 +328,6 @@ static void App_RefreshAlarmStateLocked(void)
 BaseType_t App_EventInit(void)
 {
     g_xQueueSensorToDisplay = xQueueCreate(APP_DISPLAY_QUEUE_LENGTH, sizeof(EnvData_t));
-    g_xQueueSensorToLog = xQueueCreate(APP_LOG_QUEUE_LENGTH, sizeof(EnvData_t));
     g_xKeySem = xSemaphoreCreateBinary();
     g_xEnvDataMutex = xSemaphoreCreateMutex();
 
@@ -352,7 +350,6 @@ BaseType_t App_EventInit(void)
     (void)App_LoadThresholdsFromFlash(&g_envData.alarm_temp_high_c, &g_envData.alarm_light_low_percent);
 
     if ((g_xQueueSensorToDisplay == NULL) ||
-        (g_xQueueSensorToLog == NULL) ||
         (g_xKeySem == NULL) ||
         (g_xEnvDataMutex == NULL))
     {
@@ -484,40 +481,31 @@ BaseType_t App_GetEnvData(EnvData_t *out_data, TickType_t x_ticks_to_wait)
     return ret;
 }
 
-BaseType_t App_PublishEnvData(const EnvData_t *data, TickType_t x_ticks_to_wait)
-{
-    EnvData_t dump_data;
-
-    if (data == NULL)
-    {
-        return pdFAIL;
-    }
-
-    if (g_xQueueSensorToDisplay != NULL)
-    {
-        xQueueOverwrite(g_xQueueSensorToDisplay, data);
-    }
-
-    if (g_xQueueSensorToLog != NULL)
-    {
-        if (xQueueSend(g_xQueueSensorToLog, data, x_ticks_to_wait) != pdPASS)
-        {
-            (void)xQueueReceive(g_xQueueSensorToLog, &dump_data, 0U);
-            (void)xQueueSend(g_xQueueSensorToLog, data, 0U);
-        }
-    }
-
-    return pdPASS;
-}
-
-BaseType_t App_PublishLatestEnvData(TickType_t x_ticks_to_wait)
+BaseType_t App_PublishLatestEnvData(void)
 {
     EnvData_t data;
 
-    if (App_GetEnvData(&data, pdMS_TO_TICKS(20)) != pdPASS)
+    if ((g_xQueueSensorToDisplay == NULL) ||
+        (App_GetEnvData(&data, pdMS_TO_TICKS(20)) != pdPASS))
     {
         return pdFAIL;
     }
 
-    return App_PublishEnvData(&data, x_ticks_to_wait);
+    return xQueueOverwrite(g_xQueueSensorToDisplay, &data);
+}
+
+BaseType_t App_SetLightThreshold(uint32_t percent)
+{
+    if ((percent < (uint32_t)APP_ALARM_LIGHT_LOW_MIN_PERCENT) ||
+        (percent > (uint32_t)APP_ALARM_LIGHT_LOW_MAX_PERCENT) ||
+        (App_LockEnvData(pdMS_TO_TICKS(20)) != pdTRUE))
+    {
+        return pdFAIL;
+    }
+
+    g_envData.alarm_light_low_percent = (float)percent;
+    App_RefreshAlarmStateLocked();
+    App_UnlockEnvData();
+    (void)App_PublishLatestEnvData();
+    return pdPASS;
 }

@@ -20,7 +20,7 @@
 #define APP_ALARM_LIGHT_LOW_STEP_PERCENT     5.0f
 
 #define APP_DISPLAY_QUEUE_LENGTH             1U
-#define APP_LOG_QUEUE_LENGTH                 5U
+#define APP_UART_POLL_PERIOD_MS               10U
 
 #define APP_DISPLAY_PAGE_COUNT               3U
 #define APP_DISPLAY_PAGE_CONFIG              2U
