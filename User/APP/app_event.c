@@ -298,6 +298,9 @@ static void App_UnlockEnvData(void)
 static void App_RefreshAlarmStateLocked(void)
 {
     uint8_t reason = APP_ALARM_REASON_NONE;
+    uint8_t light_alarm_active = (g_envData.alarm_reason & APP_ALARM_REASON_LIGHT_LOW) != 0U;
+    float light_alarm_threshold = g_envData.alarm_light_low_percent;
+    float light_recovery_threshold = light_alarm_threshold + APP_ALARM_LIGHT_HYSTERESIS_PERCENT;
 
     if ((g_envData.alarm_auto_enable != 0U) &&
         (g_envData.temperature_valid != 0U) &&
@@ -308,7 +311,8 @@ static void App_RefreshAlarmStateLocked(void)
 
     if ((g_envData.alarm_auto_enable != 0U) &&
         (g_envData.light_valid != 0U) &&
-        (g_envData.light <= g_envData.alarm_light_low_percent))
+        (light_alarm_active ? (g_envData.light < light_recovery_threshold) :
+                              (g_envData.light <= light_alarm_threshold)))
     {
         reason |= APP_ALARM_REASON_LIGHT_LOW;
     }

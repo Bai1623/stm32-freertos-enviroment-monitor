@@ -9,6 +9,7 @@
 #define APP_ALARM_AUTO_ENABLE_DEFAULT        1U
 #define APP_ALARM_TEMP_HIGH_C                50.0f
 #define APP_ALARM_LIGHT_LOW_PERCENT          15.0f
+#define APP_ALARM_LIGHT_HYSTERESIS_PERCENT    5.0f
 
 #define APP_ALARM_TEMP_HIGH_MIN_C            30.0f
 #define APP_ALARM_TEMP_HIGH_MAX_C            90.0f
